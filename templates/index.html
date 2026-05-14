@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Pacman Q-Learning</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<style>
+:root {
+  --bg:      #0a0a18;
+  --card:    #111122;
+  --border:  #252545;
+  --accent:  #e94560;
+  --blue:    #1a237e;
+  --yellow:  #f5c518;
+  --green:   #00e5aa;
+  --text:    #dde0f0;
+  --muted:   #6670a0;
+  --r:       10px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:'Segoe UI',system-ui,sans-serif;line-height:1.65}
+
+/* HEADER */
+header{
+  background:linear-gradient(135deg,#0a0a18,#161640);
+  border-bottom:1px solid var(--border);
+  padding:22px 36px;display:flex;align-items:center;gap:18px;
+}
+.logo{font-size:2.6rem}
+header h1{font-size:1.9rem;color:var(--yellow)}
+header p{color:var(--muted);font-size:.9rem;margin-top:2px}
+
+.wrap{max-width:1100px;margin:0 auto;padding:36px 18px}
+section{margin-bottom:44px}
+h2{font-size:1.3rem;color:var(--yellow);margin-bottom:14px;
+   padding-bottom:8px;border-bottom:1px solid var(--border)}
+h3{font-size:1rem;color:var(--green);margin-bottom:8px}
+
+.card{background:var(--card);border:1px solid var(--border);
+      border-radius:var(--r);padding:22px}
+
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.g4{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+@media(max-width:680px){.g2,.g3,.g4{grid-template-columns:1fr}}
+
+/* STAT CARDS */
+.sc{background:var(--card);border:1px solid var(--border);
+    border-radius:var(--r);padding:18px;text-align:center}
+.sc-num{font-size:2rem;font-weight:700;color:var(--yellow)}
+.sc-lbl{color:var(--muted);font-size:.8rem;margin-top:4px}
+
+/* CONCEPT CARDS */
+.cc{background:var(--card);border:1px solid var(--border);
+    border-radius:var(--r);padding:16px}
+.cc .tag{display:inline-block;background:#1a1a50;color:#99aaff;
+         font-size:.72rem;padding:2px 8px;border-radius:4px;margin-bottom:7px}
+.cc p{color:var(--muted);font-size:.88rem}
+.cc code{background:#1e1e40;padding:2px 5px;border-radius:3px;
+         color:var(--green);font-family:monospace;font-size:.83rem}
+
+/* TABLE */
+table{width:100%;border-collapse:collapse}
+th,td{padding:9px 13px;text-align:left;border-bottom:1px solid var(--border)}
+th{color:var(--yellow);font-size:.8rem;text-transform:uppercase;letter-spacing:.05em}
+tr:hover td{background:#161630}
+.pos{color:var(--green);font-weight:700}
+.neg{color:var(--accent);font-weight:700}
+
+/* QTABLE */
+.qrow{display:grid;grid-template-columns:2.2fr 1fr 1fr 1fr 1fr .7fr;
+      gap:6px;padding:7px 10px;border-bottom:1px solid var(--border);
+      font-size:.82rem;font-family:monospace}
+.qrow:hover{background:#161630}
+.qhead{color:var(--yellow);font-weight:600;font-size:.78rem}
+
+/* TRAIN */
+.train-row{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:14px}
+input[type=range]{flex:1;min-width:130px;accent-color:var(--accent)}
+.rval{color:var(--yellow);font-weight:700;min-width:36px}
+button{background:var(--accent);color:#fff;border:none;
+       padding:11px 26px;border-radius:7px;font-size:.95rem;
+       font-weight:600;cursor:pointer;transition:opacity .2s}
+button:hover{opacity:.82}
+button:disabled{opacity:.35;cursor:not-allowed}
+.badge{padding:5px 13px;border-radius:18px;font-size:.82rem;font-weight:600}
+.badge-run{background:#0d2b0d;color:var(--green);border:1px solid var(--green)}
+.badge-idle{background:#1a1a30;color:var(--muted);border:1px solid var(--border)}
+
+/* FORMULA */
+.formula{background:#07071a;border:1px solid #2a2a60;border-radius:8px;
+         padding:14px 18px;font-family:monospace;color:var(--green);
+         font-size:.95rem;letter-spacing:.02em;white-space:pre}
+
+/* FAQ */
+details{border:1px solid var(--border);border-radius:8px;margin-bottom:9px;overflow:hidden}
+summary{padding:13px 16px;cursor:pointer;color:var(--yellow);font-weight:600}
+summary:hover{background:#161630}
+details p{padding:11px 16px 15px;color:var(--muted);font-size:.9rem}
+details code{background:#1e1e40;padding:2px 5px;border-radius:3px;color:var(--green)}
+
+/* MAP PREVIEW */
+.map-grid{display:inline-grid;gap:1px;border:1px solid var(--border);border-radius:6px;overflow:hidden}
+.map-cell{width:18px;height:18px;display:flex;align-items:center;justify-content:center;font-size:9px}
+
+canvas{max-height:260px}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">👾</div>
+  <div>
+    <h1>Pacman Q-Learning</h1>
+    <p>Агент обучается играть в Pacman через Q-Learning · Python · Pygame · Flask</p>
+  </div>
+</header>
+
+<div class="wrap">
+
+<!-- О ПРОЕКТЕ -->
+<section>
+  <h2>О проекте</h2>
+  <div class="card">
+    <p>Агент обучается играть в Pacman <strong style="color:var(--yellow)">без знания правил</strong> — только через награды и штрафы. Карта взята из оригинальной игры (уровень 1, 20×19 клеток, 4 призрака). Агент двигается по клеткам и обновляет Q-таблицу после каждого шага.</p>
+  </div>
+</section>
+
+<!-- СТАТИСТИКА -->
+<section>
+  <h2>📊 Статистика обучения</h2>
+  <div class="g4">
+    <div class="sc"><div class="sc-num" id="s-ep">—</div><div class="sc-lbl">Эпизодов</div></div>
+    <div class="sc"><div class="sc-num" id="s-qs">—</div><div class="sc-lbl">Q-состояний</div></div>
+    <div class="sc"><div class="sc-num" id="s-eps">—</div><div class="sc-lbl">Epsilon (ε)</div></div>
+    <div class="sc"><div class="sc-num" id="s-avg">—</div><div class="sc-lbl">Avg Reward (100)</div></div>
+  </div>
+</section>
+
+<!-- ГРАФИКИ -->
+<section>
+  <h2>📈 График обучения</h2>
+  <div class="g2">
+    <div class="card"><canvas id="c-reward"></canvas></div>
+    <div class="card"><canvas id="c-food"></canvas></div>
+  </div>
+</section>
+
+<!-- ЗАПУСК ОБУЧЕНИЯ -->
+<section>
+  <h2>🚀 Обучение агента</h2>
+  <div class="card">
+    <p style="color:var(--muted)">Запустите обучение прямо из браузера. Прогресс обновляется каждые 2 секунды.</p>
+    <div class="train-row">
+      <label style="color:var(--muted)">Эпизодов:</label>
+      <input type="range" id="ep-range" min="50" max="2000" step="50" value="500"
+             oninput="document.getElementById('ep-val').textContent=this.value">
+      <span class="rval" id="ep-val">500</span>
+      <button id="train-btn" onclick="startTraining()">▶ Обучать</button>
+      <span class="badge badge-idle" id="train-status">Ожидание</span>
+    </div>
+  </div>
+</section>
+
+<!-- ЧТО ТАКОЕ RL -->
+<section>
+  <h2>🧠 Reinforcement Learning</h2>
+  <div class="card">
+    <p>Агент взаимодействует со средой: <strong style="color:var(--yellow)">видит состояние → выбирает действие → получает награду → учится</strong>. Никакой разметки данных. Никаких готовых ответов.</p>
+    <br>
+    <p style="color:var(--muted)">В нашем проекте: агент «смотрит» где он, где ближайший призрак и есть ли рядом еда. Пробует ходить в разные стороны. Постепенно узнаёт, что идти к призраку — плохо, а к еде — хорошо.</p>
+  </div>
+</section>
+
+<!-- КАК РАБОТАЕТ Q-LEARNING -->
+<section>
+  <h2>⚙️ Как работает Q-Learning</h2>
+  <div class="g2">
+    <div class="card">
+      <h3>Формула Беллмана</h3>
+      <div class="formula">Q[s][a] = Q[s][a] + lr × (target - Q[s][a])
+
+target = reward + γ × max(Q[s'])</div>
+      <br>
+      <p style="color:var(--muted);font-size:.88rem">
+        <b style="color:var(--text)">Q[s][a]</b> — ценность действия a в состоянии s<br>
+        <b style="color:var(--text)">lr = 0.1</b> — скорость обучения<br>
+        <b style="color:var(--text)">γ = 0.95</b> — важность будущих наград<br>
+        <b style="color:var(--text)">r</b> — текущая награда<br>
+        <b style="color:var(--text)">s'</b> — следующее состояние
+      </p>
+    </div>
+    <div class="card">
+      <h3>Алгоритм за 6 шагов</h3>
+      <ol style="padding-left:16px;color:var(--muted);font-size:.88rem;line-height:2.1">
+        <li>Смотрим на <b style="color:var(--text)">состояние</b> (позиция, призрак, еда)</li>
+        <li>Выбираем <b style="color:var(--text)">действие</b> по ε-greedy</li>
+        <li>Среда даёт <b style="color:var(--text)">награду</b></li>
+        <li>Обновляем <b style="color:var(--text)">Q-таблицу</b> по Беллману</li>
+        <li>Уменьшаем <b style="color:var(--text)">epsilon</b></li>
+        <li>Повторяем до сходимости</li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<!-- КОНЦЕПЦИИ -->
+<section>
+  <h2>📖 Ключевые концепции</h2>
+  <div class="g3">
+    <div class="cc"><span class="tag">State</span><h3>Состояние</h3>
+      <p>Кортеж из 7 чисел: позиция пакмана, позиция ближайшего призрака, направление к нему, еда рядом. Каждый уникальный кортеж — строка в Q-таблице.</p></div>
+    <div class="cc"><span class="tag">Action</span><h3>Действие</h3>
+      <p>4 направления: вверх (0), вниз (1), влево (2), вправо (3). Выбирается ε-greedy — случайно или лучшее из таблицы.</p></div>
+    <div class="cc"><span class="tag">Reward</span><h3>Награда</h3>
+      <p>Сигнал из среды: <code>+10</code> еда, <code>+20</code> пеллет, <code>+50</code> победа, <code>−100</code> призрак, <code>−1</code> шаг, <code>−2</code> стена.</p></div>
+    <div class="cc"><span class="tag">Q-Table</span><h3>Q-таблица</h3>
+      <p>Словарь <code>{state: [q↑, q↓, q←, q→]}</code>. Хранит ценность каждого действия в каждом состоянии. Заполняется по мере обучения.</p></div>
+    <div class="cc"><span class="tag">Epsilon</span><h3>Epsilon (ε)</h3>
+      <p>Вероятность случайного действия. <code>ε=1.0</code> → всё случайно. <code>ε=0.05</code> → почти всегда лучшее. Уменьшается после каждого эпизода.</p></div>
+    <div class="cc"><span class="tag">Gamma</span><h3>Discount Factor (γ)</h3>
+      <p>Насколько важны будущие награды. <code>γ=0.95</code> — агент «думает» на ~20 шагов вперёд. <code>γ=0</code> — только следующий шаг.</p></div>
+  </div>
+</section>
+
+<!-- ТАБЛИЦА НАГРАД -->
+<section>
+  <h2>🏆 Система наград</h2>
+  <div class="card">
+    <table>
+      <tr><th>Событие</th><th>Награда</th><th>Почему</th></tr>
+      <tr><td>🟡 Съел еду (dot)</td><td class="pos">+10</td><td>Основная цель уровня</td></tr>
+      <tr><td>⭐ Съел power pellet</td><td class="pos">+20</td><td>Редкий бонус, больше очков</td></tr>
+      <tr><td>🎉 Вся еда собрана</td><td class="pos">+50</td><td>Бонус за победу на уровне</td></tr>
+      <tr><td>👻 Столкновение с призраком</td><td class="neg">−100</td><td>Главная угроза, крупный штраф</td></tr>
+      <tr><td>⬜ Обычный шаг</td><td class="neg">−1</td><td>Стимулирует двигаться эффективно</td></tr>
+      <tr><td>🧱 Попытка пройти стену</td><td class="neg">−2</td><td>Нельзя ходить сквозь стены</td></tr>
+    </table>
+  </div>
+</section>
+
+<!-- Q-ТАБЛИЦА ПРЕВЬЮ -->
+<section>
+  <h2>🔍 Превью Q-таблицы</h2>
+  <div class="card">
+    <p style="color:var(--muted);margin-bottom:12px;font-size:.88rem">
+      Каждая строка — одно состояние. 4 числа — ценность каждого направления. Агент выберет направление с максимальным Q-значением.
+    </p>
+    <div class="qrow qhead">
+      <span>Состояние (pac_r, pac_c, gh_r, gh_c, dir_r, dir_c, food)</span>
+      <span>↑</span><span>↓</span><span>←</span><span>→</span><span>Best</span>
+    </div>
+    <div id="qtable-body"><div style="color:var(--muted);padding:10px">Загрузка...</div></div>
+    <button style="margin-top:12px;background:#1a237e;padding:9px 20px" onclick="loadQtable()">🔄 Обновить</button>
+  </div>
+</section>
+
+</div><!-- /wrap -->
+
+<script>
+// ============================================================
+// Инициализация графиков
+// ============================================================
+let cR = null, cF = null;
+
+function mkChart(id, label, color) {
+  return new Chart(document.getElementById(id), {
+    type: 'line',
+    data: { labels: [], datasets: [{ label, data: [],
+      borderColor: color, borderWidth: 2,
+      pointRadius: 0, fill: true, backgroundColor: color + '18' }] },
+    options: {
+      animation: false, responsive: true, maintainAspectRatio: true,
+      plugins: { legend: { labels: { color: '#888' } } },
+      scales: {
+        x: { ticks: { color: '#555', maxTicksLimit: 8 }, grid: { color: '#1a1a30' } },
+        y: { ticks: { color: '#666' }, grid: { color: '#1a1a30' } }
+      }
+    }
+  });
+}
+
+function initCharts() {
+  cR = mkChart('c-reward', 'Награда (avg)', '#e94560');
+  cF = mkChart('c-food',   'Еда (avg)',     '#00e5aa');
+}
+
+// ============================================================
+// Обновление статистики
+// ============================================================
+function updateStats() {
+  fetch('/api/stats').then(r => r.json()).then(({ stats, chart }) => {
+    document.getElementById('s-ep').textContent  = stats.episodes;
+    document.getElementById('s-qs').textContent  = stats.q_table_size;
+    document.getElementById('s-eps').textContent = stats.epsilon;
+    document.getElementById('s-avg').textContent = stats.avg_reward_100;
+
+    if (chart.labels.length && cR) {
+      cR.data.labels = cF.data.labels = chart.labels;
+      cR.data.datasets[0].data = chart.rewards;
+      cF.data.datasets[0].data = chart.scores;
+      cR.update(); cF.update();
+    }
+  });
+}
+
+// ============================================================
+// Обучение
+// ============================================================
+let poll = null;
+
+function startTraining() {
+  const ep  = +document.getElementById('ep-range').value;
+  const btn = document.getElementById('train-btn');
+  btn.disabled = true;
+  document.getElementById('train-status').textContent = '⚙️ Обучение...';
+  document.getElementById('train-status').className   = 'badge badge-run';
+
+  fetch('/api/train', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ episodes: ep })
+  }).then(() => {
+    poll = setInterval(pollStatus, 2000);
+  });
+}
+
+function pollStatus() {
+  fetch('/api/status').then(r => r.json()).then(({ is_training }) => {
+    updateStats();
+    if (!is_training) {
+      clearInterval(poll);
+      document.getElementById('train-btn').disabled   = false;
+      document.getElementById('train-status').textContent = '✅ Готово';
+      document.getElementById('train-status').className   = 'badge badge-idle';
+      loadQtable();
+    }
+  });
+}
+
+// ============================================================
+// Q-таблица
+// ============================================================
+function loadQtable() {
+  fetch('/api/qtable').then(r => r.json()).then(rows => {
+    const el = document.getElementById('qtable-body');
+    if (!rows.length) {
+      el.innerHTML = '<div style="color:var(--muted);padding:10px">Таблица пуста — сначала обучите агента.</div>';
+      return;
+    }
+    el.innerHTML = rows.map(row => `
+      <div class="qrow">
+        <span style="color:#556;font-size:.76rem">${row.state}</span>
+        <span>${row.up}</span><span>${row.down}</span>
+        <span>${row.left}</span><span>${row.right}</span>
+        <span style="color:var(--green);font-size:1.1rem">${row.best}</span>
+      </div>`).join('');
+  });
+}
+
+// ============================================================
+// Init
+// ============================================================
+document.addEventListener('DOMContentLoaded', () => {
+  initCharts();
+  updateStats();
+  loadQtable();
+  setInterval(updateStats, 5000);
+});
+</script>
+</body>
+</html>
